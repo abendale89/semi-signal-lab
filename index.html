@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MARKET NOW · SemiSignal Lab</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #080b10;
+      --panel: #10141d;
+      --card: #151b26;
+      --border: #232b3a;
+      --text: #eef2f8;
+      --muted: #8492a6;
+      --up-bg: rgba(239, 68, 68, 0.16);
+      --up-txt: #f87171;
+      --dn-bg: rgba(59, 130, 246, 0.18);
+      --dn-txt: #60a5fa;
+      --buy: #22c55e;
+      --acc: #38bdf8;
+      --neu: #f59e0b;
+      --cau: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.45; padding: 18px;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 16px; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; }
+    .brand h1 { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; }
+    .brand .sub { font-size: 0.82rem; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+    .dot-live { width: 7px; height: 7px; border-radius: 50%; background: #ef4444; display: inline-block; }
+    .clocks { display: flex; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .clk { background: var(--panel); padding: 8px 14px; min-width: 96px; }
+    .clk-lbl { font-size: 0.72rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+    .clk-tag { background: #262f40; color: #cbd5e1; padding: 1px 5px; border-radius: 4px; font-size: 0.65rem; font-weight: 700; }
+    .clk-val { font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .fng-bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 0.84rem; color: var(--muted); }
+    .fng-pill { display: inline-flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; }
+    .fng-pill strong { color: var(--text); }
+    .pill-tag { font-size: 0.72rem; padding: 2px 6px; border-radius: 6px; background: var(--dn-bg); color: var(--dn-txt); font-weight: 700; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .hero { display: grid; grid-template-columns: 170px 1fr; gap: 20px; align-items: center; }
+    @media (max-width: 640px) { .hero { grid-template-columns: 1fr; text-align: center; } }
+    .ring { width: 148px; height: 148px; margin: 0 auto; border-radius: 50%; border: 7px solid var(--acc); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .ring .num { font-size: 2.5rem; font-weight: 800; line-height: 1; }
+    .ring .den { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+    .verdict-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; margin-bottom: 6px; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+    .tab { background: transparent; color: var(--muted); border: 1px solid transparent; padding: 6px 14px; border-radius: 999px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+    .tab.active { background: #1c2433; color: var(--text); border-color: var(--border); }
+    .ticker-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 760px) { .ticker-grid { grid-template-columns: 1fr; } }
+    .t-row { display: grid; grid-template-columns: 1.2fr 72px 1fr 76px; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 11px 14px; }
+    .t-name { font-weight: 700; font-size: 0.95rem; }
+    .t-sub { font-size: 0.75rem; color: var(--muted); }
+    .t-price { text-align: right; font-variant-numeric: tabular-nums; }
+    .t-price .p { font-weight: 700; font-size: 1rem; }
+    .t-price .d { font-size: 0.75rem; }
+    .pct-box { text-align: center; font-weight: 700; font-size: 0.86rem; padding: 6px 8px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+    .up { color: var(--up-txt); }
+    .dn { color: var(--dn-txt); }
+    .pct-up { background: var(--up-bg); color: var(--up-txt); }
+    .pct-dn { background: var(--dn-bg); color: var(--dn-txt); }
+    .grid-6 { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+    .f-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .f-card .t { font-size: 0.78rem; color: var(--muted); }
+    .f-card .v { font-size: 1.2rem; font-weight: 700; margin: 3px 0; }
+    .bar { height: 5px; background: #1e2636; border-radius: 4px; overflow: hidden; margin-top: 6px; }
+    .bar > div { height: 100%; }
+    .slider-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+    input[type="range"] { flex: 1; accent-color: var(--acc); cursor: pointer; }
+    .chart-wrap { height: 270px; position: relative; }
+    #err { display: none; color: #fca5a5; background: #3b1219; border: 1px solid #7f1d1d; padding: 12px; border-radius: 10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <h1>MARKET NOW · SemiSignal</h1>
+        <div class="sub"><span class="dot-live"></span> 반도체 매수 타이밍 & 글로벌 핵심 시세 <span id="updated-at" style="margin-left:6px;"></span></div>
+      </div>
+      <div class="clocks">
+        <div class="clk"><div class="clk-lbl">서울 <span class="clk-tag">KST</span></div><div class="clk-val" id="clk-kst">--:--:--</div></div>
+        <div class="clk"><div class="clk-lbl">뉴욕 <span class="clk-tag">ET</span></div><div class="clk-val" id="clk-ny">--:--:--</div></div>
+        <div class="clk"><div class="clk-lbl">런던 <span class="clk-tag">UK</span></div><div class="clk-val" id="clk-uk">--:--:--</div></div>
+      </div>
+    </header>
+
+    <div class="fng-bar">
+      <span>공포·탐욕</span>
+      <div class="fng-pill">미장 <strong id="fng-us">--</strong> <span class="pill-tag" id="fng-us-lbl">--</span></div>
+      <div class="fng-pill">코인 <strong id="fng-crypto">--</strong> <span class="pill-tag" id="fng-crypto-lbl">--</span></div>
+      <div class="fng-pill">미국 VIX <strong id="top-vix">--</strong></div>
+      <div class="fng-pill">하이일드 <strong id="top-hy">--</strong></div>
+    </div>
+
+    <div id="err"></div>
+
+    <section class="panel hero">
+      <div class="ring" id="ring">
+        <div class="num" id="score">--</div>
+        <div class="den">/ 100점</div>
+      </div>
+      <div>
+        <span class="verdict-badge" id="v-badge">로딩 중</span>
+        <h2 id="v-date" style="font-size:1.1rem; margin-bottom:4px;">기준일: --</h2>
+        <p id="v-desc" style="color:var(--muted); font-size:0.9rem;"></p>
+        <div class="slider-row">
+          <span style="font-size:0.78rem; color:var(--muted); white-space:nowrap;">타임머신 복기</span>
+          <input type="range" id="date-slider" min="0" max="0" value="0" />
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="tabs" id="tabs">
+        <button class="tab active" data-cat="all">주요 전체</button>
+        <button class="tab" data-cat="semi">반도체 (SOXL·NVDA·삼닉)</button>
+        <button class="tab" data-cat="index">지수·선물</button>
+        <button class="tab" data-cat="macro">원자재·환율·코인</button>
+      </div>
+      <div class="ticker-grid" id="ticker-grid"></div>
+    </section>
+
+    <section class="grid-6" id="factor-grid"></section>
+
+    <section class="panel">
+      <h3 style="font-size:0.96rem; margin-bottom:10px;">최근 90거래일 반도체 매수 시그널 & SOX 추이</h3>
+      <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+    </section>
+  </div>
+
+  <script>
+    const tierColor = { buy: "#22c55e", accumulate: "#38bdf8", neutral: "#f59e0b", caution: "#ef4444" };
+    let historyData = [], boardData = [], activeCat = "all", chart = null;
+
+    function updateClocks() {
+      const now = new Date();
+      const fmt = tz => new Intl.DateTimeFormat("ko-KR", { timeZone: tz, hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(now);
+      document.getElementById("clk-kst").textContent = fmt("Asia/Seoul");
+      document.getElementById("clk-ny").textContent = fmt("America/New_York");
+      document.getElementById("clk-uk").textContent = fmt("Europe/London");
+    }
+    setInterval(updateClocks, 1000);
+    updateClocks();
+
+    function makeSparkSVG(vals, isUp) {
+      if (!vals || vals.length < 2) return "";
+      const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
+      const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * 68},${24 - ((v - min) / span) * 20}`).join(" ");
+      return `<svg width="70" height="26" viewBox="0 0 70 26"><polyline fill="none" stroke="${isUp ? "#f87171" : "#60a5fa"}" stroke-width="1.8" points="${pts}"/></svg>`;
+    }
+
+    function fmtPrice(v, type) {
+      if (type === "krw") return Math.round(v).toLocaleString();
+      return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function renderBoard() {
+      const list = activeCat === "all" ? boardData : boardData.filter(d => d.cat === activeCat);
+      document.getElementById("ticker-grid").innerHTML = list.map(d => {
+        const isUp = d.pct >= 0;
+        const sign = isUp ? "+" : "";
+        const arrow = isUp ? "▲" : "▼";
+        return `
+          <div class="t-row">
+            <div><div class="t-name">${d.name}</div><div class="t-sub">${d.sub}</div></div>
+            <div>${makeSparkSVG(d.spark, isUp)}</div>
+            <div class="t-price">
+              <div class="p">${fmtPrice(d.price, d.fmt)}</div>
+              <div class="d ${isUp ? "up" : "dn"}">${arrow} ${fmtPrice(Math.abs(d.diff), d.fmt)}</div>
+            </div>
+            <div class="pct-box ${isUp ? "pct-up" : "pct-dn"}">${sign}${d.pct.toFixed(2)}%</div>
+          </div>`;
+      }).join("");
+    }
+
+    function renderSnapshot(idx) {
+      const it = historyData[idx];
+      const col = tierColor[it.verdict.tier] || "#38bdf8";
+      document.getElementById("score").textContent = it.total_score.toFixed(1);
+      document.getElementById("ring").style.borderColor = col;
+      const b = document.getElementById("v-badge");
+      b.textContent = it.verdict.label; b.style.background = col + "22"; b.style.color = col;
+      document.getElementById("v-date").textContent = `기준일: ${it.date} · SOX ${it.metrics.sox.toLocaleString()}`;
+      document.getElementById("v-desc").textContent = it.verdict.desc;
+      document.getElementById("top-vix").textContent = it.metrics.vix;
+      document.getElementById("top-hy").textContent = `${it.metrics.hy}%`;
+
+      const factors = [
+        { t: "하이일드 스프레드 (25%)", v: `${it.metrics.hy}%`, s: it.scores.hy },
+        { t: "미국 VIX (15%)", v: `${it.metrics.vix}`, s: it.scores.vix },
+        { t: "미 10년물 금리 (15%)", v: `${it.metrics.us10y}%`, s: it.scores.us10y },
+        { t: "WTI 유가 (15%)", v: `$${it.metrics.wti}`, s: it.scores.wti },
+        { t: "SOX 모멘텀 (15%)", v: `RSI ${it.metrics.sox_rsi14}`, s: it.scores.sox_mom },
+        { t: "SOX/S&P 상대강도 (15%)", v: `${it.metrics.rs_chg20 >= 0 ? "+" : ""}${it.metrics.rs_chg20}%`, s: it.scores.rel_str },
+      ];
+      document.getElementById("factor-grid").innerHTML = factors.map(f => `
+        <div class="f-card">
+          <div class="t">${f.t}</div>
+          <div class="v">${f.v} <span style="font-size:0.8rem; color:var(--muted);">(${f.s}점)</span></div>
+          <div class="bar"><div style="width:${f.s}%; background:${f.s >= 70 ? "#22c55e" : f.s >= 50 ? "#38bdf8" : "#f59e0b"}"></div></div>
+        </div>`).join("");
+    }
+
+    function renderChart() {
+      const ctx = document.getElementById("trendChart").getContext("2d");
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: historyData.map(d => d.date.slice(5)),
+          datasets: [
+            { label: "반도체 매수 점수", data: historyData.map(d => d.total_score), borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,0.12)", fill: true, tension: 0.25, yAxisID: "y" },
+            { label: "SOX 지수", data: historyData.map(d => d.metrics.sox), borderColor: "#f87171", borderDash: [4, 4], pointRadius: 0, tension: 0.25, yAxisID: "y1" }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          scales: {
+            y: { min: 0, max: 100, grid: { color: "#1d2433" }, ticks: { color: "#8492a6" } },
+            y1: { position: "right", grid: { display: false }, ticks: { color: "#f87171" } },
+            x: { grid: { display: false }, ticks: { color: "#8492a6", maxTicksLimit: 10 } }
+          },
+          plugins: { legend: { labels: { color: "#eef2f8" } } }
+        }
+      });
+    }
+
+    async function init() {
+      try {
+        const res = await fetch(`./data.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error("data.json이 없습니다. GitHub Actions를 1회 실행해 주세요.");
+        const data = await res.json();
+        historyData = data.history;
+        boardData = data.ticker_board || [];
+
+        document.getElementById("updated-at").textContent = `· 갱신: ${data.updated_at}`;
+        document.getElementById("fng-us").textContent = data.sentiment.us_fng.value;
+        document.getElementById("fng-us-lbl").textContent = data.sentiment.us_fng.label;
+        document.getElementById("fng-crypto").textContent = data.sentiment.crypto_fng.value;
+        document.getElementById("fng-crypto-lbl").textContent = data.sentiment.crypto_fng.label;
+
+        const slider = document.getElementById("date-slider");
+        slider.max = historyData.length - 1;
+        slider.value = historyData.length - 1;
+        slider.addEventListener("input", e => renderSnapshot(parseInt(e.target.value, 10)));
+
+        document.getElementById("tabs").addEventListener("click", e => {
+          if (!e.target.classList.contains("tab")) return;
+          document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+          e.target.classList.add("active");
+          activeCat = e.target.dataset.cat;
+          renderBoard();
+        });
+
+        renderBoard();
+        renderSnapshot(historyData.length - 1);
+        renderChart();
+      } catch (e) {
+        const el = document.getElementById("err");
+        el.style.display = "block"; el.textContent = e.message;
+      }
+    }
+    init();
+  </script>
+</body>
+</html>
