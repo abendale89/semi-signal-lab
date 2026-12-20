@@ -28,11 +28,11 @@ def fetch_crypto_fng():
         return {"value": 50, "label": "Neutral"}
 
 
-def score_hy(level, chg_5d):
-    return clamp((100.0 - (level - 2.6) * 35.0) - chg_5d * 40.0)
+def score_hy(level, chg_10d):
+    return clamp((100.0 - (level - 2.6) * 35.0) - chg_10d * 30.0)
 
 
-def score_vix(level, chg_5d):
+def score_vix(level, chg_10d):
     if level <= 13:
         base = 75.0
     elif level <= 20:
@@ -41,38 +41,42 @@ def score_vix(level, chg_5d):
         base = 76.0 - (level - 20.0) * 4.5
     else:
         base = 31.0 - (level - 30.0) * 1.5
-    return clamp(base - chg_5d * 2.5)
+    return clamp(base - chg_10d * 2.0)
 
 
-def score_us10y(level, chg_5d):
-    return clamp((95.0 - (level - 3.5) * 45.0) - chg_5d * 35.0)
+def score_us10y(level, chg_10d):
+    return clamp((95.0 - (level - 3.5) * 45.0) - chg_10d * 28.0)
 
 
-def score_wti(level, chg_5d):
+def score_wti(level, chg_10d):
     if 65 <= level <= 82:
         base = 88.0 - abs(level - 73.5) * 0.8
     elif level > 82:
         base = 81.0 - (level - 82.0) * 2.4
     else:
         base = 81.0 - (65.0 - level) * 2.5
-    adj = -chg_5d * 1.5 if level >= 75 else chg_5d * 1.0
+    adj = -chg_10d * 1.2 if level >= 75 else chg_10d * 0.8
     return clamp(base + adj)
 
 
-def score_sox_momentum(dev_20d, rsi_14):
+def score_sox_momentum(dev_20d, rsi_14, above_ma5):
+    # 추세 확인 필터: 20일선 아래 과매도 구간이라도 5일선 회복(above_ma5) 시에만 반등 가점
     if -5.0 <= dev_20d <= 5.0:
         dev_score = 78.0 - abs(dev_20d) * 2.0
     elif dev_20d > 5.0:
         dev_score = 68.0 - (dev_20d - 5.0) * 3.5
     else:
-        dev_score = 68.0 + min(15.0, abs(dev_20d + 5.0) * 1.5)
+        if above_ma5:
+            dev_score = 68.0 + min(14.0, abs(dev_20d + 5.0) * 1.4)
+        else:
+            dev_score = max(25.0, 50.0 - abs(dev_20d + 5.0) * 2.0)
 
     if 35 <= rsi_14 <= 60:
-        rsi_score = 82.0
+        rsi_score = 80.0
     elif rsi_14 < 35:
-        rsi_score = 85.0 - (35.0 - rsi_14) * 1.2
+        rsi_score = 82.0 if above_ma5 else max(25.0, 48.0 - (35.0 - rsi_14) * 1.5)
     else:
-        rsi_score = 82.0 - (rsi_14 - 60.0) * 2.2
+        rsi_score = 80.0 - (rsi_14 - 60.0) * 2.2
     return clamp(dev_score * 0.55 + rsi_score * 0.45)
 
 
@@ -90,12 +94,12 @@ def compute_rsi(series, period=14):
 
 def get_verdict(score):
     if score >= 75:
-        return {"label": "적극 분할매수", "tier": "buy", "desc": "신용·유가·변동성이 우호적이며 반도체 추세 매력도가 높습니다."}
+        return {"label": "적극 분할매수", "tier": "buy", "desc": "거시 환경과 단기 추세 전환이 모두 확인된 매력적인 구간입니다."}
     if score >= 60:
-        return {"label": "선별 분할매수", "tier": "accumulate", "desc": "공포가 진정되며 진입 메리트가 형성 중입니다. 주도주 중심 분할 대응이 유효합니다."}
+        return {"label": "선별 분할매수", "tier": "accumulate", "desc": "공포가 진정되고 반등 초입 신호가 포착되고 있습니다. 주도주 중심 분할 대응이 유효합니다."}
     if score >= 45:
-        return {"label": "관망 · 숨 고르기", "tier": "neutral", "desc": "호재와 거시 부담이 혼재되어 있습니다. 추격 매수보다 방향성 확인이 우선입니다."}
-    return {"label": "보수적 대응", "tier": "caution", "desc": "신용·금리·변동성 압박이 큽니다. 현금 비중을 유지하며 저점을 확인하세요."}
+        return {"label": "관망 · 숨 고르기", "tier": "neutral", "desc": "하락 추세가 완전히 멈추지 않았거나 거시 부담이 남아 있습니다. 추세 확인이 우선입니다."}
+    return {"label": "보수적 대응", "tier": "caution", "desc": "신용·금리·하락 추세 압박이 큽니다. 현금 비중을 유지하며 저점을 확인하세요."}
 
 
 def build_ticker_board(closes):
@@ -151,36 +155,47 @@ def main():
     df["HY"] = hy.reindex(df.index).ffill()
     df = df.ffill().dropna()
 
+    # 추세선 및 보조지표
+    df["SOX_MA5"] = df["^SOX"].rolling(5).mean()
     df["SOX_MA20"] = df["^SOX"].rolling(20).mean()
     df["SOX_DEV20"] = (df["^SOX"] / df["SOX_MA20"] - 1.0) * 100.0
     df["SOX_RSI14"] = compute_rsi(df["^SOX"], 14)
     df["RS_RATIO"] = df["^SOX"] / df["^GSPC"]
     df["RS_CHG20"] = (df["RS_RATIO"] / df["RS_RATIO"].shift(20) - 1.0) * 100.0
 
+    # 노이즈 제거: 10일 이동평균 대비 변화량 사용
+    df["HY_CHG10"] = df["HY"] - df["HY"].rolling(10).mean()
+    df["VIX_CHG10"] = df["^VIX"] - df["^VIX"].rolling(10).mean()
+    df["TNX_CHG10"] = df["^TNX"] - df["^TNX"].rolling(10).mean()
+    df["WTI_CHG10"] = df["CL=F"] - df["CL=F"].rolling(10).mean()
     df["HY_CHG5"] = df["HY"] - df["HY"].shift(5)
-    df["VIX_CHG5"] = df["^VIX"] - df["^VIX"].shift(5)
-    df["TNX_CHG5"] = df["^TNX"] - df["^TNX"].shift(5)
-    df["WTI_CHG5"] = df["CL=F"] - df["CL=F"].shift(5)
-    df = df.dropna().tail(90)
+    df = df.dropna().tail(95)
 
     weights = {"hy": 0.25, "vix": 0.15, "us10y": 0.15, "wti": 0.15, "sox_mom": 0.15, "rel_str": 0.15}
-    history = []
+    raw_records = []
     for dt, row in df.iterrows():
-        s_hy = score_hy(row["HY"], row["HY_CHG5"])
-        s_vix = score_vix(row["^VIX"], row["VIX_CHG5"])
-        s_10y = score_us10y(row["^TNX"], row["TNX_CHG5"])
-        s_wti = score_wti(row["CL=F"], row["WTI_CHG5"])
-        s_mom = score_sox_momentum(row["SOX_DEV20"], row["SOX_RSI14"])
+        above_ma5 = bool(row["^SOX"] >= row["SOX_MA5"])
+        in_downtrend = bool(row["^SOX"] < row["SOX_MA5"] and row["^SOX"] < row["SOX_MA20"])
+
+        s_hy = score_hy(row["HY"], row["HY_CHG10"])
+        s_vix = score_vix(row["^VIX"], row["VIX_CHG10"])
+        s_10y = score_us10y(row["^TNX"], row["TNX_CHG10"])
+        s_wti = score_wti(row["CL=F"], row["WTI_CHG10"])
+        s_mom = score_sox_momentum(row["SOX_DEV20"], row["SOX_RSI14"], above_ma5)
         s_rel = score_rel_strength(row["RS_CHG20"])
 
         total = (
             s_hy * weights["hy"] + s_vix * weights["vix"] + s_10y * weights["us10y"]
             + s_wti * weights["wti"] + s_mom * weights["sox_mom"] + s_rel * weights["rel_str"]
         )
-        history.append({
+
+        # 떨어지는 칼날 필터: 5일선·20일선 동시 하회 시 점수 상한 55점 제한
+        if in_downtrend:
+            total = min(total, 55.0)
+
+        raw_records.append({
             "date": dt.strftime("%Y-%m-%d"),
-            "total_score": round(total, 1),
-            "verdict": get_verdict(total),
+            "raw_total": total,
             "metrics": {
                 "sox": round(float(row["^SOX"]), 2),
                 "sp500": round(float(row["^GSPC"]), 2),
@@ -200,6 +215,22 @@ def main():
             },
         })
 
+    # 최종 점수 3일 이동평균 스무딩 적용 후 최근 90거래일 추출
+    raw_series = pd.Series([r["raw_total"] for r in raw_records])
+    smooth_series = raw_series.rolling(3, min_periods=1).mean()
+
+    history = []
+    for i, r in enumerate(raw_records):
+        smooth_score = round(float(smooth_series.iloc[i]), 1)
+        history.append({
+            "date": r["date"],
+            "total_score": smooth_score,
+            "verdict": get_verdict(smooth_score),
+            "metrics": r["metrics"],
+            "scores": r["scores"],
+        })
+    history = history[-90:]
+
     latest_s = history[-1]["scores"]
     us_fng_val = int(round((latest_s["vix"] * 0.45 + latest_s["hy"] * 0.35 + latest_s["sox_mom"] * 0.20)))
     us_fng_lbl = "극단적 공포" if us_fng_val < 25 else "공포" if us_fng_val < 45 else "중립" if us_fng_val < 56 else "탐욕" if us_fng_val < 75 else "극단적 탐욕"
@@ -217,7 +248,7 @@ def main():
 
     with open("data.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
-    print(f"Updated v3 data.json | {history[-1]['date']} | Score: {history[-1]['total_score']}")
+    print(f"Updated v3.1 (Smoothed + Trend Filter) | {history[-1]['date']} | Score: {history[-1]['total_score']}")
 
 
 if __name__ == "__main__":
